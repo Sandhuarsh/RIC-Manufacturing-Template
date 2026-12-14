@@ -33,7 +33,7 @@
 .ric .sg td{height:52px;border:1px solid #222;padding:4px 7px}
 .ric tr{page-break-inside:avoid}.ric thead{display:table-header-group}
 </style>
-<div class='ric'>{%- if lh -%}<div class='ric-letterhead' style='margin-bottom:6px'>{{ lh }}</div>{%- endif -%}
+<div class='ric'>{%- set _sub = frappe.get_meta(doc.doctype).is_submittable -%}{%- set wm = 'CANCELLED' if doc.docstatus == 2 else ('DRAFT' if (_sub and (doc.docstatus == 0 or (doc.doctype == 'Purchase Order' and doc.get('workflow_state') and doc.workflow_state != 'Approved'))) else '') -%}{%- if wm -%}<style>.ric-wm{position:fixed;top:45%;left:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:90px;font-weight:bold;color:rgba(255,0,0,0.18);border:6px solid rgba(255,0,0,0.18);padding:10px 40px;letter-spacing:4px;z-index:9999;white-space:nowrap}</style><div class='ric-wm'>{{ wm }}</div>{%- endif -%}{%- if lh -%}<div class='ric-letterhead' style='margin-bottom:6px'>{{ lh }}</div>{%- endif -%}
 {%- if not lh -%}
 <table style='margin-bottom:5px'><tr><td style='width:62%'>{% if co.company_logo %}<img src='{{ co.company_logo }}' style='max-height:56px;max-width:140px;float:left;margin-right:10px'>{% endif %}<div style='font-size:15px;font-weight:bold'>{{ doc.company }}</div><div>{{ addr(ca) }}</div><div>{% if ca and ca.gstin %}GSTIN: <b>{{ ca.gstin }}</b>{% endif %}{% if co.pan %} &nbsp; PAN: <b>{{ co.pan }}</b>{% endif %}</div><div>{% if co.phone_no %}Ph: {{ co.phone_no }}{% endif %}{% if co.email %} &nbsp; {{ co.email }}{% endif %}</div></td><td></td></tr></table>
 {%- endif -%}
