@@ -1,0 +1,99 @@
+{%- set co = frappe.get_doc('Company', doc.company) -%}
+{%- set lh = letter_head if letter_head is defined else '' -%}
+{%- macro fm(v) -%}{{ frappe.utils.fmt_money(v or 0, currency=None) }}{%- endmacro -%}
+{%- macro pc(r) -%}{{ r|int if r == r|int else r|round(2) }}{%- endmacro -%}
+{%- macro flat(h) -%}{{ ((h or '')|replace('<br>', ', ')|replace('<br/>', ', ')|replace('<br />', ', ')|striptags)|trim|trim(', ') }}{%- endmacro -%}
+{%- macro addr(n, fb) -%}{%- if n -%}{%- set a = frappe.get_doc('Address', n) -%}{{ a.address_line1 }}{% if a.address_line2 %}, {{ a.address_line2 }}{% endif %}{% if a.city %}, {{ a.city }}{% endif %}{% if a.pincode %} - {{ a.pincode }}{% endif %}{% if a.state %}, {{ a.state }}{% endif %}{% if a.country and a.country != 'India' %}, {{ a.country }}{% endif %}{%- else -%}{{ flat(fb) }}{%- endif -%}{%- endmacro -%}
+{%- set kinds = ['cgst','sgst','igst','cess'] -%}
+{%- set lab = {'cgst':'CGST','sgst':'SGST','igst':'IGST','cess':'CESS'} -%}
+{%- set sl = {} -%}{%- set tot = {'cgst':0,'sgst':0,'igst':0,'cess':0} -%}
+{%- for it in doc.items -%}
+{%- set r = {'cgst': it.get('cgst_rate') or 0, 'sgst': it.get('sgst_rate') or 0, 'igst': it.get('igst_rate') or 0, 'cess': it.get('cess_rate') or 0} -%}
+{%- set a = {'cgst': it.get('cgst_amount') or 0, 'sgst': it.get('sgst_amount') or 0, 'igst': it.get('igst_amount') or 0, 'cess': it.get('cess_amount') or 0} -%}
+{%- set sk = r['cgst']|string ~ '|' ~ r['sgst']|string ~ '|' ~ r['igst']|string ~ '|' ~ r['cess']|string -%}
+{%- if sk not in sl -%}{%- set _ = sl.update({sk: {'r': r, 'a': {'cgst':0,'sgst':0,'igst':0,'cess':0}}}) -%}{%- endif -%}
+{%- for k in kinds -%}{%- set _ = sl[sk]['a'].update({k: sl[sk]['a'][k] + a[k]}) -%}{%- set _ = tot.update({k: tot[k] + a[k]}) -%}{%- endfor -%}
+{%- endfor -%}
+{%- set gst_total = tot['cgst'] + tot['sgst'] + tot['igst'] + tot['cess'] -%}
+{%- set cur = frappe.db.get_value('Company', doc.company, 'default_currency') -%}
+{%- set grand = doc.get('base_grand_total') or ((doc.total or 0) + (doc.total_taxes or 0)) -%}
+{%- set svc = doc.get('service_items') or [] -%}
+{%- set rm = [] -%}
+{%- for s in (doc.get('supplied_items') or []) -%}
+{%- set d = frappe.db.get_value('Item', s.rm_item_code, ['item_name', 'is_stock_item'], as_dict=True) -%}
+{%- if not d or d.is_stock_item -%}{%- set _ = rm.append({'row': s, 'name': d.item_name if d else s.rm_item_code}) -%}{%- endif -%}
+{%- endfor -%}
+{%- set ship = frappe.get_doc('Address', doc.shipping_address) if doc.get('shipping_address') else none -%}
+<style>
+.ric{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#111;line-height:1.3}
+.ric table{width:100%;border-collapse:collapse}
+.ric td,.ric th{vertical-align:top;padding:0}
+.ric .b{font-weight:bold}.ric .r{text-align:right}.ric .c{text-align:center}.ric .mut{color:#555}.ric .nw{white-space:nowrap}
+.ric .lbl{font-size:8px;color:#555;text-transform:uppercase;letter-spacing:.3px;display:block}
+.ric .bx{border:1px solid #222}
+.ric .bx td{padding:4px 7px}
+.ric .ttl{background:#1f3a5f;color:#fff;font-size:14px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;padding:5px 8px}
+.ric .sec{background:#e8edf3;border:1px solid #222;border-bottom:0;padding:3px 7px;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.3px}
+.ric .meta td{border-bottom:1px solid #bbb;padding:3px 6px}
+.ric .it th{background:#f3f6fa;border:1px solid #222;padding:4px;font-size:9px;text-align:center}
+.ric .it td{border-left:1px solid #222;border-right:1px solid #222;padding:3px 4px}
+.ric .it tr.ln td{border-top:1px dotted #aaa}
+.ric .it tr.end td{border-top:1px solid #222;border-bottom:1px solid #222;background:#f6f8fa}
+.ric .sm{font-size:8.5px;color:#444}
+.ric .tt td{padding:2px 6px}
+.ric .gt td{background:#e8edf3;border-top:1px solid #222;border-bottom:1px solid #222;font-size:12px;font-weight:bold;padding:4px 6px}
+.ric .sg td{height:52px;border:1px solid #222;padding:4px 7px}
+.ric tr{page-break-inside:avoid}.ric thead{display:table-header-group}
+</style>
+<div class='ric'>{%- set _sub = frappe.get_meta(doc.doctype).is_submittable -%}{%- set wm = 'CANCELLED' if doc.docstatus == 2 else ('DRAFT' if (_sub and (doc.docstatus == 0 or (doc.doctype == 'Purchase Order' and doc.get('workflow_state') and doc.workflow_state != 'Approved'))) else '') -%}{%- if wm -%}<style>.ric-wm{position:fixed;top:45%;left:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:90px;font-weight:bold;color:rgba(255,0,0,0.18);border:6px solid rgba(255,0,0,0.18);padding:10px 40px;letter-spacing:4px;z-index:9999;white-space:nowrap}</style><div class='ric-wm'>{{ wm }}</div>{%- endif -%}{%- if lh -%}<div class='ric-letterhead' style='margin-bottom:6px'>{{ lh }}</div>{%- endif -%}
+{%- if not lh -%}
+<table style='margin-bottom:5px'><tr><td style='width:62%'>{% if co.company_logo %}<img src='{{ co.company_logo }}' style='max-height:56px;max-width:140px;float:left;margin-right:10px'>{% endif %}<div style='font-size:15px;font-weight:bold'>{{ doc.company }}</div><div>{{ addr(doc.billing_address, doc.billing_address_display) }}</div><div>{% if doc.company_gstin %}GSTIN: <b>{{ doc.company_gstin }}</b>{% endif %}{% if co.pan %} &nbsp; PAN: <b>{{ co.pan }}</b>{% endif %}</div><div>{% if co.phone_no %}Ph: {{ co.phone_no }}{% endif %}{% if co.email %} &nbsp; {{ co.email }}{% endif %}</div></td><td></td></tr></table>
+{%- endif -%}
+<table><tr><td class='ttl'>{{ doc.select_print_heading or 'Subcontracting Order' }}<span style='float:right;font-size:9px;font-weight:normal;letter-spacing:0;text-transform:none'>Job Work</span></td></tr></table>
+<table class='bx' style='border-top:0'><tr>
+<td style='width:30%;border-right:1px solid #222'><span class='lbl'>Job Worker (Supplier)</span><div class='b' style='font-size:11px'>{{ doc.supplier_name }}</div><div>{{ addr(doc.supplier_address, doc.address_display) }}</div>{% if doc.supplier_gstin %}<div>GSTIN: <b>{{ doc.supplier_gstin }}</b></div>{% endif %}{% if doc.contact_display %}<div>Attn: {{ doc.contact_display }}{% if doc.contact_mobile %} ({{ doc.contact_mobile }}){% endif %}</div>{% endif %}</td>
+<td style='width:30%;border-right:1px solid #222'><span class='lbl'>Principal / Deliver Finished Goods To</span><div class='b' style='font-size:11px'>{{ doc.company }}</div><div>{{ addr(doc.shipping_address or doc.billing_address, doc.shipping_address_display or doc.billing_address_display) }}</div>{% if doc.company_gstin %}<div>GSTIN: <b>{{ doc.company_gstin }}</b></div>{% endif %}{% if doc.place_of_supply %}<div>Place of Supply: <b>{{ doc.place_of_supply }}</b></div>{% endif %}</td>
+<td style='width:40%;padding:0'><table class='meta'><tr><td style='width:50%;border-right:1px solid #bbb'><span class='lbl'>Order No.</span><b>{{ doc.name }}</b></td><td><span class='lbl'>Order Date</span><b>{{ doc.get_formatted('transaction_date') }}</b></td></tr><tr><td style='border-right:1px solid #bbb'><span class='lbl'>Required By</span><b>{{ doc.get_formatted('schedule_date') if doc.schedule_date else '-' }}</b></td><td><span class='lbl'>Currency</span><b>{{ doc.supplier_currency or cur }}</b></td></tr><tr><td style='border-right:1px solid #bbb'><span class='lbl'>Subcontracting PO</span><b>{{ doc.purchase_order or '-' }}</b></td><td><span class='lbl'>Production Plan</span><b>{{ doc.get('production_plan') or '-' }}</b></td></tr><tr><td colspan='2' style='border-bottom:0'><span class='lbl'>Job Worker Warehouse</span><b>{{ doc.supplier_warehouse or '-' }}</b></td></tr></table></td></tr></table>
+
+<div class='sec' style='margin-top:6px'>A. Finished Goods to be Received from Job Worker</div>
+<table class='it'><thead><tr><th style='width:4%'>Sr</th><th style='width:29%'>Description of Goods</th><th style='width:9%'>HSN / SAC</th><th style='width:10%'>Qty</th><th style='width:11%'>Material Cost / Unit</th><th style='width:10%'>Job Work Charge / Unit</th><th style='width:9%'>Rate / Unit</th><th style='width:6%'>GST %</th><th style='width:12%'>Amount</th></tr></thead><tbody>
+{%- for it in doc.items -%}
+{%- set rt = (it.get('igst_rate') or ((it.get('cgst_rate') or 0) + (it.get('sgst_rate') or 0))) -%}
+<tr class='{{ 'ln' if not loop.first else '' }}'><td class='c'>{{ loop.index }}</td><td><b>{{ it.item_name }}</b> <span class='sm'>({{ it.item_code }})</span>{% if it.description and (it.description|striptags|trim) != it.item_name %}<div class='sm'>{{ it.description|striptags|trim }}</div>{% endif %}{% if it.bom %}<div class='sm'>BOM: {{ it.bom }}</div>{% endif %}{% if it.schedule_date and it.schedule_date != doc.schedule_date %}<div class='sm'>Due: {{ it.get_formatted('schedule_date') }}</div>{% endif %}</td><td class='c'>{{ it.get('gst_hsn_code') or '' }}</td><td class='r nw'><b>{{ it.get_formatted('qty') }}</b> {{ it.stock_uom }}</td><td class='r nw'>{{ fm(it.rm_cost_per_qty) }}</td><td class='r nw'>{{ fm(it.service_cost_per_qty) }}</td><td class='r nw'>{{ fm(it.rate) }}</td><td class='c'>{% if rt %}{{ pc(rt) }}%{% endif %}</td><td class='r nw'><b>{{ fm(it.amount) }}</b></td></tr>
+{%- endfor -%}
+{%- if doc.items|length <= 2 -%}<tr><td style='height:30px'></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{%- endif -%}
+<tr class='end'><td colspan='3' class='r b' style='padding:4px'>Total Qty</td><td class='r b'>{{ doc.get_formatted('total_qty') }}</td><td colspan='4'></td><td class='r b'>{{ fm(doc.total) }}</td></tr></tbody></table>
+
+{%- if svc -%}
+<div class='sec' style='margin-top:6px'>B. Job Work Services</div>
+<table class='it'><thead><tr><th style='width:4%'>Sr</th><th style='width:42%'>Service</th><th style='width:20%'>For Item</th><th style='width:10%'>Qty</th><th style='width:12%'>Rate</th><th style='width:12%'>Amount</th></tr></thead><tbody>
+{%- for s in svc -%}
+<tr class='{{ 'ln' if not loop.first else '' }}'><td class='c'>{{ loop.index }}</td><td><b>{{ s.item_name or s.item_code }}</b> <span class='sm'>({{ s.item_code }})</span></td><td class='sm'>{{ s.fg_item or '' }}{% if s.fg_item_qty %} &times; {{ s.fg_item_qty|int if s.fg_item_qty == s.fg_item_qty|int else s.fg_item_qty }}{% endif %}</td><td class='r nw'>{{ s.qty|int if s.qty == s.qty|int else s.qty }}</td><td class='r nw'>{{ fm(s.rate) }}</td><td class='r nw'><b>{{ fm(s.amount) }}</b></td></tr>
+{%- endfor -%}
+<tr class='end'><td colspan='6' style='height:2px;padding:0'></td></tr></tbody></table>
+{%- endif -%}
+
+{%- if rm -%}
+<div class='sec' style='margin-top:6px'>{{ 'C' if svc else 'B' }}. Raw Material to be Supplied to Job Worker</div>
+<table class='it'><thead><tr><th style='width:4%'>Sr</th><th style='width:38%'>Material</th><th style='width:22%'>For Finished Item</th><th style='width:12%'>Required Qty</th><th style='width:12%'>Supplied Qty</th><th style='width:12%'>Value</th></tr></thead><tbody>
+{%- for e in rm -%}
+{%- set s = e['row'] -%}
+<tr class='{{ 'ln' if not loop.first else '' }}'><td class='c'>{{ loop.index }}</td><td><b>{{ e['name'] }}</b> <span class='sm'>({{ s.rm_item_code }})</span>{% if s.reserve_warehouse %}<div class='sm'>From: {{ s.reserve_warehouse }}</div>{% endif %}</td><td class='sm'>{{ s.main_item_code }}</td><td class='r nw'><b>{{ s.required_qty|int if s.required_qty == s.required_qty|int else s.required_qty|round(3) }}</b> {{ s.stock_uom }}</td><td class='r nw'>{{ s.supplied_qty|int if s.supplied_qty == s.supplied_qty|int else s.supplied_qty|round(3) }}</td><td class='r nw'>{{ fm(s.amount) }}</td></tr>
+{%- endfor -%}
+<tr class='end'><td colspan='6' style='height:2px;padding:0'></td></tr></tbody></table>
+{%- endif -%}
+
+<table class='bx' style='border-top:0;margin-top:6px;page-break-inside:avoid'><tr>
+<td style='width:56%;border-right:1px solid #222'><span class='lbl'>Amount in Words ({{ cur }})</span><div class='b' style='font-size:10.5px'>{{ frappe.utils.money_in_words(grand, cur) }}</div></td>
+<td style='width:44%;padding:0'><table class='tt'>
+<tr><td>Sub Total</td><td class='r'>{{ fm(doc.total) }}</td></tr>
+{%- if doc.get('total_additional_costs') -%}<tr><td>Additional Costs</td><td class='r'>{{ fm(doc.total_additional_costs) }}</td></tr>{%- endif -%}
+{%- for sk, s in sl|dictsort -%}{%- for k in kinds -%}{%- if s['a'][k] -%}<tr><td>{{ lab[k] }} @ {{ pc(s['r'][k]) }}%</td><td class='r'>{{ fm(s['a'][k]) }}</td></tr>{%- endif -%}{%- endfor -%}{%- endfor -%}
+{%- if not gst_total and doc.total_taxes -%}<tr><td>Taxes</td><td class='r'>{{ fm(doc.total_taxes) }}</td></tr>{%- endif -%}
+<tr class='gt'><td>Order Total ({{ cur }})</td><td class='r'>{{ fm(grand) }}</td></tr>
+</table></td></tr></table>
+
+<table class='bx' style='margin-top:6px;page-break-inside:avoid'><tr><td><span class='lbl'>Terms &amp; Conditions</span>{% if doc.get('terms') %}{% if '<' in doc.terms %}{{ doc.terms }}{% else %}<div style='white-space:pre-line'>{{ doc.terms }}</div>{% endif %}{% else %}1. Materials supplied remain the property of {{ doc.company }}; the job worker holds them only for processing and must not use them for any other purpose.<br>2. Return the finished goods with a delivery challan quoting this order number, together with any scrap or unused material.<br>3. Goods are subject to our inspection; rejected or defective items will be returned for rework at the job worker's cost.<br>4. Any wastage beyond the agreed limit will be recovered from the job worker.{% if doc.company_gstin %}<br>5. Goods are sent for job work under Section 143 of the CGST Act, 2017, and must be returned within the time allowed there.{% endif %}{% endif %}</td></tr></table>
+<table class='sg' style='margin-top:6px;page-break-inside:avoid'><tr><td style='width:25%'><span class='lbl'>Prepared By</span></td><td style='width:25%'><span class='lbl'>Approved By</span></td><td style='width:25%'><span class='lbl'>Job Worker Acceptance (Sign &amp; Stamp)</span></td><td style='width:25%' class='r'><b>For {{ doc.company }}</b><div style='margin-top:30px'>Authorised Signatory</div></td></tr></table>
+<div class='c sm' style='margin-top:4px'>This is a computer generated subcontracting order.</div>
+</div>

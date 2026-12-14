@@ -1,0 +1,38 @@
+{%- set co = frappe.get_doc('Company', doc.company) -%}
+{%- set lh = letter_head if letter_head is defined else '' -%}
+{%- set an = frappe.db.get_value('Dynamic Link', {'link_doctype': 'Company', 'link_name': doc.company, 'parenttype': 'Address'}, 'parent') -%}
+{%- set ca = frappe.get_doc('Address', an) if an else none -%}
+{%- macro q(v) -%}{%- set n = (v or 0)|float -%}{{ n|int if n == n|int else n|round(3) }}{%- endmacro -%}
+<style>
+.ric{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#111;line-height:1.3}
+.ric table{width:100%;border-collapse:collapse}
+.ric td,.ric th{vertical-align:top;padding:0}
+.ric .b{font-weight:bold}.ric .r{text-align:right}.ric .c{text-align:center}.ric .nw{white-space:nowrap}
+.ric .lbl{font-size:8px;color:#555;text-transform:uppercase;letter-spacing:.3px;display:block}
+.ric .ttl{background:#1f3a5f;color:#fff;font-size:14px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;padding:5px 8px}
+.ric .mt td{border:1px solid #222;padding:4px 7px;width:25%}
+.ric .sec{background:#e8edf3;border:1px solid #222;border-bottom:0;padding:3px 7px;margin-top:6px;font-size:9px;font-weight:bold;text-transform:uppercase}
+.ric .it th{background:#f3f6fa;border:1px solid #222;padding:4px;font-size:9px;text-align:center}
+.ric .it td{border:1px solid #222;padding:3px 4px}
+.ric .sm{font-size:8.5px;color:#444}
+.ric .sg td{height:52px;border:1px solid #222;padding:4px 7px;width:25%}
+.ric tr{page-break-inside:avoid}.ric thead{display:table-header-group}
+</style>
+<div class='ric'>{%- set _sub = frappe.get_meta(doc.doctype).is_submittable -%}{%- set wm = 'CANCELLED' if doc.docstatus == 2 else ('DRAFT' if (_sub and (doc.docstatus == 0 or (doc.doctype == 'Purchase Order' and doc.get('workflow_state') and doc.workflow_state != 'Approved'))) else '') -%}{%- if wm -%}<style>.ric-wm{position:fixed;top:45%;left:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:90px;font-weight:bold;color:rgba(255,0,0,0.18);border:6px solid rgba(255,0,0,0.18);padding:10px 40px;letter-spacing:4px;z-index:9999;white-space:nowrap}</style><div class='ric-wm'>{{ wm }}</div>{%- endif -%}{%- if lh -%}<div class='ric-letterhead' style='margin-bottom:6px'>{{ lh }}</div>{%- endif -%}
+{%- if not lh -%}
+<table style='margin-bottom:5px'><tr><td>{% if co.company_logo %}<img src='{{ co.company_logo }}' style='max-height:56px;max-width:140px;float:left;margin-right:10px'>{% endif %}<div style='font-size:15px;font-weight:bold'>{{ doc.company }}</div>{% if ca %}<div>{{ ca.address_line1|trim|trim(',') }}{% if ca.address_line2 %}, {{ ca.address_line2 }}{% endif %}{% if ca.city %}, {{ ca.city }}{% endif %}{% if ca.pincode %} - {{ ca.pincode }}{% endif %}{% if ca.state %}, {{ ca.state }}{% endif %}</div>{% endif %}</td></tr></table>
+{%- endif -%}
+<table><tr><td class='ttl'>Quality Inspection Report</td></tr></table>
+<table class='mt'><tr><td><span class='lbl'>Report No.</span><b>{{ doc.name }}</b></td><td><span class='lbl'>Report Date</span><b>{{ doc.get_formatted('report_date') }}</b></td><td><span class='lbl'>Inspection Type</span><b>{{ doc.inspection_type }}</b></td><td><span class='lbl'>{{ doc.reference_type }}</span><b>{{ doc.reference_name }}</b></td></tr><tr><td colspan='2'><span class='lbl'>Item</span><b>{{ doc.item_name }}</b> <span class='sm'>({{ doc.item_code }})</span>{% if doc.description %}<div class='sm'>{{ doc.description|striptags|trim }}</div>{% endif %}</td><td><span class='lbl'>Sample Size</span><b>{{ q(doc.sample_size) }}</b></td><td><span class='lbl'>Batch / Serial No.</span><b>{{ doc.get('batch_no') or doc.get('item_serial_no') or '-' }}</b></td></tr><tr><td colspan='2'><span class='lbl'>Inspection Template</span><b>{{ doc.quality_inspection_template or '-' }}</b></td><td colspan='2'><span class='lbl'>Result</span><b style='font-size:13px;color:{{ '#c62828' if doc.status == 'Rejected' else '#1b7f3a' }}'>{{ doc.status|upper }}</b></td></tr></table>
+<table class='it' style='margin-top:6px'><thead><tr><th style='width:5%'>Sr</th><th style='width:30%'>Parameter</th><th style='width:27%'>Acceptance Criteria</th><th style='width:26%'>Observed Reading</th><th style='width:12%'>Result</th></tr></thead><tbody>
+{%- set cnt = {'Accepted': 0, 'Rejected': 0} -%}
+{%- for p in doc.readings -%}
+{%- if p.status in cnt -%}{%- set _ = cnt.update({p.status: cnt[p.status] + 1}) -%}{%- endif -%}
+{%- set obs = [] -%}{%- for i in range(1, 11) -%}{%- set v = p.get('reading_' ~ i) -%}{%- if v -%}{%- set _ = obs.append(v) -%}{%- endif -%}{%- endfor -%}
+{%- if not obs and p.get('reading_value') -%}{%- set _ = obs.append(p.reading_value) -%}{%- endif -%}
+<tr><td class='c'>{{ loop.index }}</td><td><b>{{ p.specification }}</b>{% if p.parameter_group %}<div class='sm'>{{ p.parameter_group }}</div>{% endif %}</td><td>{% if p.formula_based_criteria %}{{ p.acceptance_formula }}{% elif p.numeric %}{{ q(p.min_value) }} to {{ q(p.max_value) }}{% else %}{{ p.value or '' }}{% endif %}</td><td>{{ obs|join(', ') }}</td><td class='c b' style='color:{{ '#c62828' if p.status == 'Rejected' else '#1b7f3a' }}'>{{ p.status }}</td></tr>
+{%- endfor -%}
+</tbody></table>
+<table class='mt'><tr><td><span class='lbl'>Parameters Checked</span><b>{{ doc.readings|length }}</b></td><td><span class='lbl'>Accepted</span><b>{{ cnt['Accepted'] }}</b></td><td><span class='lbl'>Rejected</span><b>{{ cnt['Rejected'] }}</b></td><td><span class='lbl'>Manual Result</span><b>{{ 'Yes' if doc.manual_inspection else 'No' }}</b></td></tr><tr><td colspan='4'><span class='lbl'>Remarks</span>{{ doc.remarks or '' }}&nbsp;</td></tr></table>
+<table class='sg' style='margin-top:6px;page-break-inside:avoid'><tr><td><span class='lbl'>Inspected By</span><b>{{ (frappe.db.get_value('User', doc.inspected_by, 'full_name') or doc.inspected_by) if doc.inspected_by else '' }}</b></td><td><span class='lbl'>Verified By</span><b>{{ doc.get('verified_by') or '' }}</b></td><td><span class='lbl'>Production / Stores</span></td><td><span class='lbl'>QA Head</span></td></tr></table>
+</div>

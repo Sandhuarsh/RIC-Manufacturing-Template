@@ -1,0 +1,45 @@
+{%- set co = frappe.get_doc('Company', doc.company) -%}
+{%- set lh = letter_head if letter_head is defined else '' -%}
+{%- set an = frappe.db.get_value('Dynamic Link', {'link_doctype': 'Company', 'link_name': doc.company, 'parenttype': 'Address'}, 'parent') -%}
+{%- set ca = frappe.get_doc('Address', an) if an else none -%}
+{%- macro q(v) -%}{%- set n = (v or 0)|float -%}{{ n|int if n == n|int else n|round(3) }}{%- endmacro -%}
+<style>
+.ric{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#111;line-height:1.3}
+.ric table{width:100%;border-collapse:collapse}
+.ric td,.ric th{vertical-align:top;padding:0}
+.ric .b{font-weight:bold}.ric .r{text-align:right}.ric .c{text-align:center}.ric .nw{white-space:nowrap}
+.ric .lbl{font-size:8px;color:#555;text-transform:uppercase;letter-spacing:.3px;display:block}
+.ric .ttl{background:#1f3a5f;color:#fff;font-size:14px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;padding:5px 8px}
+.ric .mt td{border:1px solid #222;padding:4px 7px;width:25%}
+.ric .sec{background:#e8edf3;border:1px solid #222;border-bottom:0;padding:3px 7px;margin-top:6px;font-size:9px;font-weight:bold;text-transform:uppercase}
+.ric .it th{background:#f3f6fa;border:1px solid #222;padding:4px;font-size:9px;text-align:center}
+.ric .it td{border:1px solid #222;padding:3px 4px}
+.ric .sm{font-size:8.5px;color:#444}
+.ric .sg td{height:52px;border:1px solid #222;padding:4px 7px;width:25%}
+.ric tr{page-break-inside:avoid}.ric thead{display:table-header-group}
+</style>
+<div class='ric'>{%- set _sub = frappe.get_meta(doc.doctype).is_submittable -%}{%- set wm = 'CANCELLED' if doc.docstatus == 2 else ('DRAFT' if (_sub and (doc.docstatus == 0 or (doc.doctype == 'Purchase Order' and doc.get('workflow_state') and doc.workflow_state != 'Approved'))) else '') -%}{%- if wm -%}<style>.ric-wm{position:fixed;top:45%;left:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:90px;font-weight:bold;color:rgba(255,0,0,0.18);border:6px solid rgba(255,0,0,0.18);padding:10px 40px;letter-spacing:4px;z-index:9999;white-space:nowrap}</style><div class='ric-wm'>{{ wm }}</div>{%- endif -%}{%- if lh -%}<div class='ric-letterhead' style='margin-bottom:6px'>{{ lh }}</div>{%- endif -%}
+{%- if not lh -%}
+<table style='margin-bottom:5px'><tr><td>{% if co.company_logo %}<img src='{{ co.company_logo }}' style='max-height:56px;max-width:140px;float:left;margin-right:10px'>{% endif %}<div style='font-size:15px;font-weight:bold'>{{ doc.company }}</div>{% if ca %}<div>{{ ca.address_line1|trim|trim(',') }}{% if ca.address_line2 %}, {{ ca.address_line2 }}{% endif %}{% if ca.city %}, {{ ca.city }}{% endif %}{% if ca.pincode %} - {{ ca.pincode }}{% endif %}{% if ca.state %}, {{ ca.state }}{% endif %}</div>{% endif %}</td></tr></table>
+{%- endif -%}
+<table><tr><td class='ttl'>Job Card</td></tr></table>
+<table class='mt'><tr><td><span class='lbl'>Job Card No.</span><b>{{ doc.name }}</b></td><td><span class='lbl'>Posting Date</span><b>{{ doc.get_formatted('posting_date') }}</b></td><td><span class='lbl'>Work Order</span><b>{{ doc.work_order }}</b></td><td><span class='lbl'>Status</span><b>{{ doc.status }}</b></td></tr>
+<tr><td colspan='2'><span class='lbl'>Item to Manufacture</span><b>{{ doc.item_name or doc.production_item }}</b> <span class='sm'>({{ doc.production_item }})</span><div class='sm'>BOM: {{ doc.bom_no }}</div></td><td><span class='lbl'>Qty to Manufacture</span><b>{{ q(doc.for_quantity) }} {{ doc.stock_uom or '' }}</b></td><td><span class='lbl'>Serial / Batch No.</span><b>{{ doc.get('batch_no') or (doc.get('serial_no') or '').replace('\n', ', ') or '-' }}</b></td></tr>
+<tr><td><span class='lbl'>Operation</span><b>{{ doc.operation }}</b></td><td><span class='lbl'>Workstation</span><b>{{ doc.workstation or '-' }}</b></td><td><span class='lbl'>WIP Warehouse</span><b>{{ doc.wip_warehouse or '-' }}</b></td><td><span class='lbl'>Target Warehouse</span><b>{{ doc.target_warehouse or '-' }}</b></td></tr>
+<tr><td><span class='lbl'>Planned Start</span><b>{{ frappe.utils.format_datetime(doc.expected_start_date, 'dd-MM-yyyy HH:mm') if doc.expected_start_date else '-' }}</b></td><td><span class='lbl'>Planned End</span><b>{{ frappe.utils.format_datetime(doc.expected_end_date, 'dd-MM-yyyy HH:mm') if doc.expected_end_date else '-' }}</b></td><td><span class='lbl'>Planned Time (Mins)</span><b>{{ q(doc.time_required) }}</b></td><td><span class='lbl'>Actual Time (Mins)</span><b>{{ q(doc.total_time_in_mins) }}</b></td></tr></table>
+{%- if doc.items -%}<div class='sec'>Materials Required</div>
+<table class='it'><thead><tr><th style='width:5%'>Sr</th><th style='width:43%'>Material</th><th style='width:22%'>Source Warehouse</th><th style='width:12%'>Required Qty</th><th style='width:12%'>Transferred Qty</th><th style='width:6%'>UOM</th></tr></thead><tbody>
+{%- for it in doc.items -%}<tr><td class='c'>{{ loop.index }}</td><td><b>{{ it.item_name }}</b> <span class='sm'>({{ it.item_code }})</span></td><td>{{ it.source_warehouse or '' }}</td><td class='r b'>{{ q(it.required_qty) }}</td><td class='r'>{{ q(it.transferred_qty) }}</td><td class='c'>{{ it.uom or it.stock_uom }}</td></tr>{%- endfor -%}
+</tbody></table>{%- endif -%}
+{%- if doc.get('sub_operations') -%}<div class='sec'>Sub Operations</div>
+<table class='it'><thead><tr><th style='width:8%'>Sr</th><th style='width:60%'>Sub Operation</th><th style='width:16%'>Completed Qty</th><th style='width:16%'>Status</th></tr></thead><tbody>
+{%- for s in doc.sub_operations -%}<tr><td class='c'>{{ loop.index }}</td><td>{{ s.sub_operation }}</td><td class='r'>{{ q(s.completed_qty) }}</td><td class='c'>{{ s.status }}</td></tr>{%- endfor -%}
+</tbody></table>{%- endif -%}
+<div class='sec'>Time Log</div>
+<table class='it'><thead><tr><th style='width:5%'>Sr</th><th style='width:31%'>Operator</th><th style='width:18%'>From</th><th style='width:18%'>To</th><th style='width:10%'>Mins</th><th style='width:18%'>Completed Qty</th></tr></thead><tbody>
+{%- for t in doc.time_logs -%}<tr><td class='c'>{{ loop.index }}</td><td>{{ (frappe.db.get_value('Employee', t.employee, 'employee_name') or t.employee) if t.employee else '' }}</td><td class='c'>{{ frappe.utils.format_datetime(t.from_time, 'dd-MM-yyyy HH:mm') if t.from_time else '' }}</td><td class='c'>{{ frappe.utils.format_datetime(t.to_time, 'dd-MM-yyyy HH:mm') if t.to_time else '' }}</td><td class='r'>{{ q(t.time_in_mins) }}</td><td class='r'>{{ q(t.completed_qty) }}</td></tr>{%- endfor -%}
+{%- for i in range(4 - doc.time_logs|length) -%}<tr><td style='height:20px'></td><td></td><td></td><td></td><td></td><td></td></tr>{%- endfor -%}
+</tbody></table>
+<table class='mt'><tr><td><span class='lbl'>Total Completed Qty</span><b>{{ q(doc.total_completed_qty) }}</b></td><td><span class='lbl'>Process Loss Qty</span><b>{{ q(doc.process_loss_qty) }}</b></td><td colspan='2'><span class='lbl'>Quality Inspection</span><b>{{ doc.get('quality_inspection') or '-' }}</b></td></tr><tr><td colspan='4'><span class='lbl'>Remarks</span>{{ doc.get('remarks') or '' }}&nbsp;</td></tr></table>
+<table class='sg' style='margin-top:6px;page-break-inside:avoid'><tr><td><span class='lbl'>Operator</span></td><td><span class='lbl'>Shift Supervisor</span></td><td><span class='lbl'>Quality Check</span></td><td><span class='lbl'>Production Head</span></td></tr></table>
+</div>

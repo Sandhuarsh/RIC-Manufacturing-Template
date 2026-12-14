@@ -1,0 +1,46 @@
+{%- set co = frappe.get_doc('Company', doc.company) -%}
+{%- set lh = letter_head if letter_head is defined else '' -%}
+{%- set an = frappe.db.get_value('Dynamic Link', {'link_doctype': 'Company', 'link_name': doc.company, 'parenttype': 'Address'}, 'parent') -%}
+{%- set ca = frappe.get_doc('Address', an) if an else none -%}
+{%- macro q(v) -%}{%- set n = (v or 0)|float -%}{{ n|int if n == n|int else n|round(3) }}{%- endmacro -%}
+<style>
+.ric{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#111;line-height:1.3}
+.ric table{width:100%;border-collapse:collapse}
+.ric td,.ric th{vertical-align:top;padding:0}
+.ric .b{font-weight:bold}.ric .r{text-align:right}.ric .c{text-align:center}.ric .nw{white-space:nowrap}
+.ric .lbl{font-size:8px;color:#555;text-transform:uppercase;letter-spacing:.3px;display:block}
+.ric .ttl{background:#1f3a5f;color:#fff;font-size:14px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;padding:5px 8px}
+.ric .mt td{border:1px solid #222;padding:4px 7px;width:25%}
+.ric .sec{background:#e8edf3;border:1px solid #222;border-bottom:0;padding:3px 7px;margin-top:6px;font-size:9px;font-weight:bold;text-transform:uppercase}
+.ric .it th{background:#f3f6fa;border:1px solid #222;padding:4px;font-size:9px;text-align:center}
+.ric .it td{border:1px solid #222;padding:3px 4px}
+.ric .sm{font-size:8.5px;color:#444}
+.ric .sg td{height:52px;border:1px solid #222;padding:4px 7px;width:25%}
+.ric tr{page-break-inside:avoid}.ric thead{display:table-header-group}
+</style>
+<div class='ric'>{%- set _sub = frappe.get_meta(doc.doctype).is_submittable -%}{%- set wm = 'CANCELLED' if doc.docstatus == 2 else ('DRAFT' if (_sub and (doc.docstatus == 0 or (doc.doctype == 'Purchase Order' and doc.get('workflow_state') and doc.workflow_state != 'Approved'))) else '') -%}{%- if wm -%}<style>.ric-wm{position:fixed;top:45%;left:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:90px;font-weight:bold;color:rgba(255,0,0,0.18);border:6px solid rgba(255,0,0,0.18);padding:10px 40px;letter-spacing:4px;z-index:9999;white-space:nowrap}</style><div class='ric-wm'>{{ wm }}</div>{%- endif -%}{%- if lh -%}<div class='ric-letterhead' style='margin-bottom:6px'>{{ lh }}</div>{%- endif -%}
+{%- if not lh -%}
+<table style='margin-bottom:5px'><tr><td>{% if co.company_logo %}<img src='{{ co.company_logo }}' style='max-height:56px;max-width:140px;float:left;margin-right:10px'>{% endif %}<div style='font-size:15px;font-weight:bold'>{{ doc.company }}</div>{% if ca %}<div>{{ ca.address_line1|trim|trim(',') }}{% if ca.address_line2 %}, {{ ca.address_line2 }}{% endif %}{% if ca.city %}, {{ ca.city }}{% endif %}{% if ca.pincode %} - {{ ca.pincode }}{% endif %}{% if ca.state %}, {{ ca.state }}{% endif %}</div>{% endif %}</td></tr></table>
+{%- endif -%}
+<table><tr><td class='ttl'>Production Plan</td></tr></table>
+<table class='mt'><tr><td><span class='lbl'>Plan No.</span><b>{{ doc.name }}</b></td><td><span class='lbl'>Posting Date</span><b>{{ doc.get_formatted('posting_date') }}</b></td><td><span class='lbl'>Status</span><b>{{ doc.status }}</b></td><td><span class='lbl'>Source</span><b>{{ doc.get_items_from or '-' }}</b></td></tr><tr><td><span class='lbl'>Total Planned Qty</span><b>{{ q(doc.total_planned_qty) }}</b></td><td><span class='lbl'>Total Produced Qty</span><b>{{ q(doc.total_produced_qty) }}</b></td><td><span class='lbl'>Work Order Category</span><b>{{ doc.get('custom_order_category') or '-' }}</b></td><td><span class='lbl'>Purchase Order Category</span><b>{{ doc.get('custom_order_category_for_po') or '-' }}</b></td></tr></table>
+{%- set n = {'i': 0} -%}
+{%- macro sec(t) -%}{%- set _ = n.update({'i': n['i'] + 1}) -%}<div class='sec'>{{ 'ABCD'[n['i'] - 1] }}. {{ t }}</div>{%- endmacro -%}
+{%- if doc.sales_orders -%}{{ sec('Sales Orders') }}
+<table class='it'><thead><tr><th style='width:5%'>Sr</th><th style='width:27%'>Sales Order</th><th style='width:15%'>Date</th><th style='width:53%'>Customer</th></tr></thead><tbody>
+{%- for s in doc.sales_orders -%}<tr><td class='c'>{{ loop.index }}</td><td>{{ s.sales_order }}</td><td class='c'>{{ frappe.utils.formatdate(s.sales_order_date) }}</td><td>{{ (frappe.db.get_value('Customer', s.customer, 'customer_name') or s.customer) if s.customer else '' }}</td></tr>{%- endfor -%}
+</tbody></table>{%- endif -%}
+{{ sec('Finished Goods to Manufacture') }}
+<table class='it'><thead><tr><th style='width:5%'>Sr</th><th style='width:41%'>Item / BOM</th><th style='width:16%'>FG Warehouse</th><th style='width:12%'>Planned Start</th><th style='width:10%'>Planned Qty</th><th style='width:10%'>Produced Qty</th><th style='width:6%'>UOM</th></tr></thead><tbody>
+{%- for it in doc.po_items -%}<tr><td class='c'>{{ loop.index }}</td><td><b>{{ frappe.db.get_value('Item', it.item_code, 'item_name') }}</b> <span class='sm'>({{ it.item_code }})</span><div class='sm'>BOM: {{ it.bom_no }}</div></td><td>{{ it.warehouse or '' }}</td><td class='c'>{{ frappe.utils.formatdate(it.planned_start_date) if it.planned_start_date else '' }}</td><td class='r b'>{{ q(it.planned_qty) }}</td><td class='r'>{{ q(it.produced_qty) }}</td><td class='c'>{{ it.stock_uom }}</td></tr>{%- endfor -%}
+</tbody></table>
+{%- if doc.sub_assembly_items -%}{{ sec('Sub Assemblies') }}
+<table class='it'><thead><tr><th style='width:5%'>Sr</th><th style='width:36%'>Sub Assembly / BOM</th><th style='width:23%'>Make / Subcontract</th><th style='width:16%'>Warehouse</th><th style='width:10%'>Schedule</th><th style='width:10%'>Qty</th></tr></thead><tbody>
+{%- for it in doc.sub_assembly_items -%}<tr><td class='c'>{{ loop.index }}</td><td style='padding-left:{{ 4 + (it.indent or 0)|int * 12 }}px'><b>{{ it.item_name }}</b> <span class='sm'>({{ it.production_item }})</span><div class='sm'>BOM: {{ it.bom_no }}</div></td><td>{{ it.type_of_manufacturing }}{% if it.supplier %}<div class='sm'>{{ frappe.db.get_value('Supplier', it.supplier, 'supplier_name') or it.supplier }}</div>{% endif %}</td><td>{{ it.fg_warehouse or '' }}</td><td class='c'>{{ frappe.utils.formatdate(it.schedule_date) if it.schedule_date else '' }}</td><td class='r nw b'>{{ q(it.qty) }} {{ it.uom or it.stock_uom }}</td></tr>{%- endfor -%}
+</tbody></table>{%- endif -%}
+{%- if doc.mr_items -%}{{ sec('Raw Material Requirement') }}
+<table class='it'><thead><tr><th style='width:5%'>Sr</th><th style='width:40%'>Material</th><th style='width:12%'>Procurement</th><th style='width:15%'>Warehouse</th><th style='width:10%'>BOM Qty</th><th style='width:12%'>Qty to Request</th><th style='width:6%'>UOM</th></tr></thead><tbody>
+{%- for it in doc.mr_items -%}<tr><td class='c'>{{ loop.index }}</td><td><b>{{ it.item_name }}</b> <span class='sm'>({{ it.item_code }})</span></td><td>{{ it.material_request_type }}</td><td>{{ it.warehouse or '' }}</td><td class='r'>{{ q(it.required_bom_qty) }}</td><td class='r b'>{{ q(it.quantity) }}</td><td class='c'>{{ it.uom }}</td></tr>{%- endfor -%}
+</tbody></table>{%- endif -%}
+<table class='sg' style='margin-top:6px;page-break-inside:avoid'><tr><td><span class='lbl'>Prepared By (Planning)</span></td><td><span class='lbl'>Production Head</span></td><td><span class='lbl'>Stores / Purchase</span></td><td><span class='lbl'>Approved By</span></td></tr></table>
+</div>

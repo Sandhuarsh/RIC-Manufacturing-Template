@@ -96,6 +96,42 @@
     "file": "gate_entry.html"
   },
   {
+    "name": "Subcontracting Order",
+    "doc_type": "Subcontracting Order",
+    "module": "Subcontracting",
+    "file": "subcontracting_order.html"
+  },
+  {
+    "name": "Material Pick List",
+    "doc_type": "Pick List",
+    "module": "Stock",
+    "file": "material_pick_list.html"
+  },
+  {
+    "name": "Production Plan Sheet",
+    "doc_type": "Production Plan",
+    "module": "Manufacturing",
+    "file": "production_plan_sheet.html"
+  },
+  {
+    "name": "Quality Inspection Report",
+    "doc_type": "Quality Inspection",
+    "module": "Stock",
+    "file": "quality_inspection_report.html"
+  },
+  {
+    "name": "Job Card - Customized",
+    "doc_type": "Job Card",
+    "module": "Manufacturing",
+    "file": "job_card.html"
+  },
+  {
+    "name": "Packing Slip - Customized",
+    "doc_type": "Packing Slip",
+    "module": "Stock",
+    "file": "packing_slip.html"
+  },
+  {
     "name": "Payment Advice",
     "doc_type": "Payment Entry",
     "module": "Accounts",
